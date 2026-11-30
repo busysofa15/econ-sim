@@ -16,7 +16,7 @@ rot_percentage = 0.1
 rot_ratio = (1-rot_percentage)
 tech_investment_ratio = 0.1
 age_step = 1/365
-NUM_DAYS = 36500
+NUM_DAYS = 100
 STEP = 1
 unemployed_id = np.int32(no_of_businesses)
 ##SENSITIVITY TO INVENTORY_CHANGES
