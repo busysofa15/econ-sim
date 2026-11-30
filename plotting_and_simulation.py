@@ -2,17 +2,15 @@ import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.widgets import Button
 from agents import *
-from agricultural_sector import *
-from b2b_tech_sector import *
+from general_business_sector import *
 from parameters import *
-from sectors_and_tick import *
-from secondary_goods_and_services import *
+from government_and_tick import *
+from transactions import *
 
-sectors = sector_data()
-agents = agent_data(sectors)
-business_info = business_data(sectors)
-tech = tech_biz_data(sectors)
-secondary = secondary_goods_and_services(sectors)
+unfified_payment = transactions()
+government = exchange_and_government_data()
+agents = agent_data()
+business_info = business_data()
 
 # Tracking arrays for secondary sector metrics
 sec_employed_count = np.zeros(NUM_DAYS, dtype=np.int32)
@@ -41,37 +39,24 @@ agri_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
 tech_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
 
 for day in range(NUM_DAYS):
-    agents.tick(sectors, business_info)
-    sectors.tick(agents, business_info, tech, secondary)     
-    business_info.tick(agents)         
-    tech.tick(agents)
-    secondary.tick(agents)
-    sectors.tick_tech(business_info, tech, secondary, agents)   
+    agents.tick(unfified_payment, business_info,government)
+    business_info.tick(agents) 
+    government.tick(agents, business_info,unfified_payment)     
+    government.government_tick(agents,business_info)          
        # --- Masks ---
     alive_mask = agents.alive
     working_mask = alive_mask & (agents.age >= 18) & (agents.age <= 65)
 
     is_agri_emp = agents.employed
-    is_tech_emp = agents.employed_in_tech
-    is_sec_emp = agents.employed_in_secondary_services_and_goods
-    is_any_emp = (is_agri_emp | is_tech_emp | is_sec_emp) & working_mask
+    is_any_emp = working_mask
 
     # --- Record Metrics ---
     # 1. GDP Calculation
-    agri_consumer_spending = sectors.total_transactions
-    sec_consumer_spending = sectors.secondary_goods_and_services_transactions
+    agri_consumer_spending = unfified_payment.total_transactions
     agri_payroll = np.sum(business_info.money_to_be_subtracted_from_business)
-    tech_payroll = np.sum(tech.operational_costs)
-    sec_payroll = np.sum(secondary.operational_costs)
-    b2b_investment = sectors.tech_transactions
 
     gdp_history[day] = (
         agri_consumer_spending 
-        + sec_consumer_spending 
-        + agri_payroll 
-        + tech_payroll 
-        + sec_payroll 
-        + b2b_investment
     )
 
     # 2. Demographics & Population
@@ -83,15 +68,11 @@ for day in range(NUM_DAYS):
 
     # 3. Employment
     agri_employed_count[day] = np.sum(working_mask & is_agri_emp)
-    tech_employed_count[day] = np.sum(working_mask & is_tech_emp)
-    sec_employed_count[day] = np.sum(working_mask & is_sec_emp)
     total_employed_count[day] = np.sum(is_any_emp)
     unemployment_history[day] = np.sum(working_mask & ~is_any_emp)
 
     # 4. Sector Profits
     agri_biz_count[day] = np.sum(business_info.profits)
-    tech_biz_count[day] = np.sum(tech.profits)
-    sec_biz_profits[day] = np.sum(secondary.profits)
 
 days_x = np.arange(0, NUM_DAYS, STEP)
 

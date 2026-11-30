@@ -1,9 +1,9 @@
 from __future__ import annotations
 import numpy as np
 from parameters import *
-from agricultural_sector import *
+from general_business_sector import *
 class agent_data:
-    def __init__(self,sectors):
+    def __init__(self):
         self.id = np.arange(no_of_agents, dtype=np.int32)
         self.money = np.zeros(no_of_agents,dtype = np.float32)
         self.money[:starting_alive_agents] = np.float32(starting_alive_money)
@@ -12,10 +12,8 @@ class agent_data:
         self.age = np.zeros(no_of_agents, dtype=np.float32)
         self.age[:starting_alive_agents] = np.float32(18)
         self.employed = np.zeros(no_of_agents, dtype=bool)
-        self.employed_in_tech = np.zeros(no_of_agents,dtype=bool)
+        self.sector_employed_in = np.zeros(no_of_agents,dtype = np.int32)
         self.employer_id = np.full(no_of_agents, unemployed_id, dtype=np.int32)
-        self.tech_employer_id = np.full(no_of_agents, unemployed_id, dtype=np.int32)
-        self.employed_in_secondary_services_and_goods = np.zeros(no_of_agents,dtype = bool)
         self.secondary_services_and_goods_id = np.full(no_of_agents, unemployed_id, dtype=np.int32)
         self.spending_on_secondary_services_and_goods = np.random.normal(loc=0.7,scale=0.05, size=no_of_agents).astype(np.float32)
         self.spending_on_secondary_services_and_goods = np.clip(self.spending_on_secondary_services_and_goods,0,1)
@@ -28,7 +26,6 @@ class agent_data:
         self.money_spent_on_food = np.empty(no_of_agents,dtype=np.float32)
         self.food_urgency = np.empty(no_of_agents,dtype=np.float32)
         self.business_starts_successfully = np.zeros(no_of_agents, dtype=bool)
-        self.tech_business_starts_succesfully = np.zeros(no_of_agents,dtype=bool)
         self.secondary_services_and_goods_businesses_spawned_successfully = np.zeros(no_of_agents,dtype=bool)
         self.items_produced_per_agent = np.empty(no_of_agents,dtype=np.float32)   
         self.penalty_ticks = np.zeros(no_of_agents,dtype=np.int32)
@@ -39,27 +36,35 @@ class agent_data:
         self.talent = np.random.normal(loc=1,scale=0.2, size=no_of_agents).astype(np.float32)
         self.talent = np.clip(self.talent,0.2,2)
         self.productivity = np.random.normal(loc=1.5,scale=0.3,size=no_of_agents).astype(np.float32)
-    def tick(self,sectors,business_info):
-        self.business_spawning_probability = sectors.opportunity_of_agriculture_sector
+        self.owns_a_business = np.zeros(no_of_agents,dtype = bool)
+        self.business_sector_started = np.zeros(no_of_agents,dtype = np.int32)
+    def tick(self,transactions,business_info,sectors):
+        self.business_rolls = rng.random(no_of_agents,dtype=np.float32)
+        np.clip(self.business_rolls,0.0,1.0,out=self.business_rolls)
         self.alive_agents_mask = (self.alive == True)
         self.food_stock[self.alive_agents_mask] -= metabolism
         self.food_stock = np.maximum(0.0, self.food_stock)
         self.secondary_services_and_goods_items -= secondary_goods_and_services_rot
         self.secondary_services_and_goods_items = np.maximum(0,self.secondary_services_and_goods_items)
         self.working_age_mask = (self.age >= 18) & (self.age <= 65)
-        tech_rolls = rng.random(no_of_agents, dtype=np.float32)
-        rng.random(out=self.business_spawning_probability_per_agent, dtype=np.float32)
-        self.business_starts_successfully = (self.business_spawning_probability_per_agent
-            < self.business_spawning_probability)&(self.working_age_mask)
-        self.business_starts_successfully[~self.alive_agents_mask] = False
-        self.business_spawning_probability_per_agent[self.business_starts_successfully] = np.float32(0)
-        self.tech_biz_spawning_probability = np.float32(sectors.opportunity_tech_sector)
-        self.tech_business_starts_succesfully = (tech_rolls < self.tech_biz_spawning_probability)&(self.working_age_mask)
-        self.tech_business_starts_succesfully[~self.alive] = False
-        self.services_and_goods_roll = rng.random(no_of_agents,dtype=np.float32)
-        self.secondary_services_and_goods_businesses_spawning_probability = np.float32(1*sectors.opportunity_secondary_services_and_goods)
-        self.secondary_services_and_goods_businesses_spawned_successfully = (self.services_and_goods_roll < self.secondary_services_and_goods_businesses_spawning_probability)
-        self.secondary_services_and_goods_businesses_spawned_successfully[~self.alive] = False
+        #business spawning mechanism
+
+        self.agro_biz_started = (transactions.opportunity[1] > self.business_rolls)&(~business_info.business_is_active)
+        self.owns_a_business[self.agro_biz_started]= True
+        self.business_rolls[self.agro_biz_started] = 2
+        self.business_sector_started[self.agro_biz_started] = 1
+        #self.techb2b_biz_started = (sectors.opportunity[2] > self.business_rolls)&(~business_info.business_is_active)
+        #self.owns_a_business[self.techb2b_biz_started] = True
+        #self.business_rolls[self.techb2b_biz_started] = 2
+        #self.type_of_biz_started[self.techb2b_biz_started] = 2
+        self.sgas_biz_started = (transactions.opportunity[3] > self.business_rolls)&(~business_info.business_is_active)
+        self.owns_a_business[self.sgas_biz_started ] = True
+        self.business_rolls[self.sgas_biz_started ] = 3
+        self.business_sector_started[self.sgas_biz_started ] = 2
+        ##update line 65 later 
+        biz_started_mask = ((self.alive_agents_mask)&(self.working_age_mask)
+        &((self.agro_biz_started)))
+        self.business_starts_successfully[biz_started_mask] = True
         ##experimental_features
         self.previous_population = np.sum(self.alive)
         #######
@@ -71,13 +76,10 @@ class agent_data:
         sectors.global_bank_money+= np.float32(np.sum(self.money[self.dead_mask]))
         self.money[self.dead_mask] = np.float32(0)
         self.employed[self.dead_mask] = False
-        self.employed_in_tech[self.dead_mask] = False
         self.age[self.dead_mask] = np.float32(0)
         self.employer_id[self.dead_mask] = unemployed_id
-        self.tech_employer_id[self.dead_mask] = unemployed_id
-        self.secondary_services_and_goods_id[self.dead_mask] = unemployed_id
         self.food_stock[self.dead_mask] = np.float32(1)
-        active_mask = business_info.business_is_active
+        active_mask = business_info.business_is_active & business_info.sector1_mask
         self.mean_price = np.mean(business_info.selling_price[active_mask]) if np.any(active_mask) else sectors.base_price
         self.minimum_wages_smoothed = np.float32(0.75*self.minimum_wages_amt+0.25*self.mean_price)
         self.minimum_wages_amt = np.float32(self.mean_price * metabolism * 1.1)
@@ -105,7 +107,6 @@ class agent_data:
                 self.food_stock[self.assigned_slots] = np.float32(5.0)
                 self.employed[self.assigned_slots] = False
                 self.employer_id[self.assigned_slots] = unemployed_id
-                self.tech_employer_id[self.assigned_slots] = unemployed_id
                 #self.money[self.assigned_slots] += np.float32(0.2*self.money[self.chosen_parents])
                 #self.money[self.chosen_parents] -= np.float32(0.2*self.money[self.chosen_parents])
                 # experimental
