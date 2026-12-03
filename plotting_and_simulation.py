@@ -7,7 +7,7 @@ from parameters import *
 from government_and_tick import *
 from transactions import *
 
-unfified_payment = transactions()
+unified_payment = transactions()
 government = exchange_and_government_data()
 agents = agent_data()
 business_info = business_data()
@@ -15,10 +15,6 @@ business_info = business_data()
 # Tracking arrays for secondary sector metrics
 sec_employed_count = np.zeros(NUM_DAYS, dtype=np.int32)
 sec_biz_profits = np.zeros(NUM_DAYS, dtype=np.float32)
-gdp_history = np.zeros(NUM_DAYS, dtype=np.float32)
-alive_history = np.zeros(NUM_DAYS, dtype=np.int32)
-starvation_history = np.zeros(NUM_DAYS, dtype=np.int32)
-# Population metrics
 gdp_history = np.zeros(NUM_DAYS, dtype=np.float32)
 alive_history = np.zeros(NUM_DAYS, dtype=np.int32)
 starvation_history = np.zeros(NUM_DAYS, dtype=np.int32)
@@ -39,25 +35,20 @@ agri_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
 tech_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
 
 for day in range(NUM_DAYS):
-    agents.tick(unfified_payment, business_info,government)
-    business_info.tick(agents) 
-    government.tick(agents, business_info,unfified_payment)     
-    government.government_tick(agents,business_info)          
-       # --- Masks ---
+    agents.tick(unified_payment, business_info, government)
+    business_info.tick(agents)
+    government.tick(agents,business_info,unified_payment)
+    government.government_tick(agents,business_info)
+    #print("avaiable slots are",np.sum(np.sum(~business_info.business_is_active & agents.alive_agents_mask & agents.working_age_mask)))
+    #print("taken slots are",np.sum(agents.techb2b_biz_started)+np.sum(agents.agro_biz_started))
+    # --- Masks ---
     alive_mask = agents.alive
     working_mask = alive_mask & (agents.age >= 18) & (agents.age <= 65)
-
-    is_agri_emp = agents.employed
-    is_any_emp = working_mask
+    emp_working_mask = working_mask & agents.employed
 
     # --- Record Metrics ---
     # 1. GDP Calculation
-    agri_consumer_spending = unfified_payment.total_transactions
-    agri_payroll = np.sum(business_info.money_to_be_subtracted_from_business)
-
-    gdp_history[day] = (
-        agri_consumer_spending 
-    )
+    gdp_history[day] = unified_payment.total_transactions
 
     # 2. Demographics & Population
     alive_history[day] = np.sum(alive_mask)
@@ -67,13 +58,18 @@ for day in range(NUM_DAYS):
     retired_count[day] = np.sum(alive_mask & (agents.age > 65))
 
     # 3. Employment
-    agri_employed_count[day] = np.sum(working_mask & is_agri_emp)
-    total_employed_count[day] = np.sum(is_any_emp)
-    unemployment_history[day] = np.sum(working_mask & ~is_any_emp)
+    agri_employed_count[day] = np.sum(emp_working_mask & (agents.sector_employed_in == 1))
+    tech_employed_count[day] = np.sum(emp_working_mask & (agents.sector_employed_in == 2))
+    sec_employed_count[day] = np.sum(emp_working_mask & (agents.sector_employed_in == 3))
+    total_employed_count[day] = np.sum(emp_working_mask)
+    unemployment_history[day] = np.sum(working_mask & ~agents.employed)
 
     # 4. Sector Profits
-    agri_biz_count[day] = np.sum(business_info.profits)
+    agri_biz_count[day] = np.sum(business_info.profits[business_info.sector1_mask])
+    tech_biz_count[day] = np.sum(business_info.profits[business_info.sector2_mask])
+    sec_biz_profits[day] = np.sum(business_info.profits[business_info.sector3_mask])
 
+    unified_payment.total_transactions = 0
 days_x = np.arange(0, NUM_DAYS, STEP)
 
 # =========================================================
@@ -175,21 +171,21 @@ current_view = 0
 def draw_chart(ax, cfg, is_single):
     for label, data, color, linestyle in cfg["plots"]:
         ax.plot(
-            days_x, 
-            data[::STEP], 
-            label=label, 
-            color=color, 
-            linestyle=linestyle, 
+            days_x,
+            data[::STEP],
+            label=label,
+            color=color,
+            linestyle=linestyle,
             linewidth=2.5 if is_single else 1.8
         )
-        
+
     if not is_single:
         ax.set_title(cfg["title"], fontsize=12, fontweight='bold')
-        
+
     ax.set_xlabel("Simulation Days", fontsize=12 if is_single else 10, fontweight='bold')
     ax.set_ylabel(cfg["ylabel"], fontsize=12 if is_single else 10, fontweight='bold')
     ax.grid(True, linestyle="--", alpha=0.6)
-    
+
     # Render legend (pushed outside to the right for single view, tucked inside for grid)
     if len(cfg["plots"]) > 1 or (len(cfg["plots"]) == 1 and cfg["plots"][0][0] != cfg["title"]):
         if is_single:
@@ -199,20 +195,20 @@ def draw_chart(ax, cfg, is_single):
 
 def render_current_view():
     view = views[current_view]
-    
+
     # Hide all axes to prevent overlap
     ax_single.set_visible(False)
     for ax in axes_grid:
         ax.set_visible(False)
-    
+
     # Set main window title
     if view["type"] == "grid":
         main_title = view["title"]
     else:
         main_title = f"Fullscreen: {charts_config[view['chart']]['title']}"
-    
+
     fig.suptitle(f"{main_title} (View {current_view + 1}/{len(views)})", fontsize=16, fontweight='bold')
-    
+
     # Render based on view type
     if view["type"] == "single":
         ax = ax_single
@@ -220,7 +216,7 @@ def render_current_view():
         ax.set_visible(True)
         cfg = charts_config[view["chart"]]
         draw_chart(ax, cfg, is_single=True)
-        
+
     elif view["type"] == "grid":
         for i, chart_idx in enumerate(view["charts"]):
             ax = axes_grid[i]
