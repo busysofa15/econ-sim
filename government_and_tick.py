@@ -7,9 +7,9 @@ from transactions import *
 
 class exchange_and_government_data:
     def __init__(self):
-         self.global_bank_money = np.float32(0)
+         self.global_bank_money = np.float32(1000000)
          self.total_transactions = np.float32(0)
-         self.ubi_bank_money = np.float32(100000)
+         self.ubi_bank_money = np.float32(1000000)
          self.amt_to_be_reduced = np.float32(0)
          self.base_price = np.float32(10)
 
@@ -22,11 +22,14 @@ class exchange_and_government_data:
              business_info.money[self.newly_active_mask] += seed_capital
              self.global_bank_money -= np.float32(seed_capital_ratio*self.global_bank_money)
          self.taxable_mask = (agents.employed)&(agents.alive)&(agents.working_age_mask)
-         self.taxable_amt = tax_ratio*(agents.agents_wages[self.taxable_mask])
+         self.taxable_amt = tax_ratio*(agents.individual_wages[self.taxable_mask])
          agents.money[self.taxable_mask] -= self.taxable_amt
          self.ubi_bank_money += np.sum(self.taxable_amt)
          self.agents_need_ubi_mask = (~agents.employed)&(agents.alive)&(agents.food_stock < 2.1)
          self.agents_need_ubi_count = np.sum(self.agents_need_ubi_mask)
+         self.taxable_companies = (business_info.profits > 10)&(business_info.business_is_active)
+         business_info.money[self.taxable_companies] -= tax_ratio_companies*business_info.profits[self.taxable_companies]
+         self.global_bank_money += np.sum(tax_ratio_companies*business_info.profits[self.taxable_companies])
          if self.agents_need_ubi_count > 0:
             sector1_ids = business_info.id[business_info.sector1_mask]
             sector1_order = sector1_ids[np.argsort(business_info.selling_price[sector1_ids])]
@@ -68,8 +71,8 @@ class exchange_and_government_data:
 
         #agro_tick
         unified_payment.template_tick(agents,business_info,
-                                       (agents.food_stock < 5)&(agents.alive),business_info.sector1_mask,business_info.agricultural_market,1,
-                                       np.sum(agents.money_spent_on_food),agents.money_spent_on_food,agents.food_stock)
+                                       (agents.food_stock < 30*metabolism)&(agents.alive),business_info.sector1_mask,business_info.agricultural_market,1,
+                                       np.sum(agents.food_funds),agents.food_funds,agents.food_stock)
 
         #sgas tick
         unified_payment.template_tick(agents,business_info,
