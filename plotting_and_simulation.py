@@ -30,17 +30,22 @@ tech_employed_count = np.zeros(NUM_DAYS, dtype=np.int32)
 total_employed_count = np.zeros(NUM_DAYS, dtype=np.int32)
 unemployment_history = np.zeros(NUM_DAYS, dtype=np.int32)
 
-# Active Business Counts
-agri_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
-tech_biz_count = np.zeros(NUM_DAYS, dtype=np.float32)
+# Active Business profits
+agri_biz_profits = np.zeros(NUM_DAYS, dtype=np.float32)
+tech_biz_profits = np.zeros(NUM_DAYS, dtype=np.float32)
+sec_biz_profits = np.zeros(NUM_DAYS, dtype=np.float32)
+
+# Active business counts
+agri_biz_count = np.zeros(NUM_DAYS, dtype=np.int32)
+tech_biz_count = np.zeros(NUM_DAYS, dtype=np.int32)
+sec_biz_count = np.zeros(NUM_DAYS, dtype=np.int32)
 
 for day in range(NUM_DAYS):
     agents.tick(unified_payment, business_info, government)
     business_info.tick(agents)
-    government.tick(agents,business_info,unified_payment)
-    government.government_tick(agents,business_info)
-    #print("avaiable slots are",np.sum(np.sum(~business_info.business_is_active & agents.alive_agents_mask & agents.working_age_mask)))
-    #print("taken slots are",np.sum(agents.techb2b_biz_started)+np.sum(agents.agro_biz_started))
+    government.tick(agents, business_info, unified_payment)
+    government.government_tick(agents, business_info)
+
     # --- Masks ---
     alive_mask = agents.alive
     working_mask = alive_mask & (agents.age >= 18) & (agents.age <= 65)
@@ -64,19 +69,24 @@ for day in range(NUM_DAYS):
     total_employed_count[day] = np.sum(emp_working_mask)
     unemployment_history[day] = np.sum(working_mask & ~agents.employed)
 
-    # 4. Sector Profits
-    agri_biz_count[day] = np.sum(business_info.profits[business_info.sector1_mask])
-    tech_biz_count[day] = np.sum(business_info.profits[business_info.sector2_mask])
+    # 4. Sector Profits & Active Business Counts
+    agri_biz_profits[day] = np.sum(business_info.profits[business_info.sector1_mask])
+    tech_biz_profits[day] = np.sum(business_info.profits[business_info.sector2_mask])
     sec_biz_profits[day] = np.sum(business_info.profits[business_info.sector3_mask])
 
+    agri_biz_count[day] = np.sum(business_info.business_is_active[business_info.sector1_mask])
+    tech_biz_count[day] = np.sum(business_info.business_is_active[business_info.sector2_mask])
+    sec_biz_count[day] = np.sum(business_info.business_is_active[business_info.sector3_mask])
+
     unified_payment.total_transactions = 0
+
 days_x = np.arange(0, NUM_DAYS, STEP)
 
 # =========================================================
 # HYBRID VIEWPORT ARCHITECTURE (DASHBOARDS + FULLSCREEN)
 # =========================================================
 
-# 7 Core Metrics
+# 8 Core Metrics
 charts_config = [
     {
         "title": "Gross Domestic Product (GDP)",
@@ -121,24 +131,34 @@ charts_config = [
         "title": "Industry Sector Profits Overview",
         "ylabel": "Net Profits ($)",
         "plots": [
-            ("Agri Profits", agri_biz_count, "tab:green", "-"),
-            ("Tech Profits", tech_biz_count, "tab:purple", "-"),
+            ("Agri Profits", agri_biz_profits, "tab:green", "-"),
+            ("Tech Profits", tech_biz_profits, "tab:purple", "-"),
             ("Secondary Profits", sec_biz_profits, "tab:orange", "-"),
+        ]
+    },
+    {
+        "title": "Active Businesses by Sector",
+        "ylabel": "Active Firms",
+        "plots": [
+            ("Agri Active Firms", agri_biz_count, "tab:green", "-"),
+            ("Tech Active Firms", tech_biz_count, "tab:purple", "-"),
+            ("Secondary Active Firms", sec_biz_count, "tab:orange", "-"),
         ]
     }
 ]
 
-# Pagination Map: 2 Dashboards followed by 7 isolated single views
+# Pagination Map: 2 Dashboards followed by 8 isolated single views
 views = [
     {"type": "grid", "title": "Dashboard 1: Macroeconomy & Population", "charts": [0, 1, 2, 3]},
-    {"type": "grid", "title": "Dashboard 2: Labor Market & Industries", "charts": [4, 5, 6]},
+    {"type": "grid", "title": "Dashboard 2: Labor Market & Industries", "charts": [4, 5, 6, 7]},
     {"type": "single", "chart": 0},
     {"type": "single", "chart": 1},
     {"type": "single", "chart": 2},
     {"type": "single", "chart": 3},
     {"type": "single", "chart": 4},
     {"type": "single", "chart": 5},
-    {"type": "single", "chart": 6}
+    {"type": "single", "chart": 6},
+    {"type": "single", "chart": 7}
 ]
 
 fig = plt.figure(figsize=(16, 9), dpi=100)
